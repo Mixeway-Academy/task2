@@ -134,19 +134,5 @@ Safety sprawdził 18 pakietów z `requirements-task.txt` i wykazał podatności 
 2. Programista musi wejść w interakcję z domeną atakującego i wpisać PIN debuggera.
 3. Atakujący musi znać lub zgadnąć URL, który wywoła błąd w aplikacji.
 
-**Analiza w badanej aplikacji:**
-- W kontenerze aplikacja uruchamiana jest poleceniem `CMD ["flask", "run"]` bez flagi `--debug` i bez `FLASK_DEBUG`. W Dockerfile jest ustawione `FLASK_ENV=development`, ale ta zmienna została usunięta we Flask 2.3 (używana jest wersja 2.3.3), więc **nie włącza** trybu debug. Debugger w kontenerze jest więc wyłączony.
-- W [app.py](Python/Flask_Book_Library/app.py) jest `app.run(debug=True)`, ale ten kod wykonuje się tylko przy uruchomieniu `python app.py` (blok `if __name__ == '__main__'`), czyli lokalnie u programisty, a nie w kontenerze.
-- Nawet w trybie debug atak wymaga socjotechniki (podanie PIN-u przez programistę), więc nie da się go przeprowadzić zdalnie bez udziału ofiary.
-
 **Wniosek:** W pakiecie Werkzeug 2.3.7 wykryto podatność typu RCE o wysokiej krytyczności. Wykorzystanie jest możliwe tylko przy aktywnym debuggerze Werkzeug. W badanej konfiguracji (kontener uruchamiany przez `flask run` bez trybu debug) debugger nie jest włączony, więc **prawdopodobieństwo wykorzystania podatności jest minimalne**. Ryzyko pozostaje jedynie dla programisty uruchamiającego aplikację lokalnie przez `python app.py`. Zalecane działania: aktualizacja `werkzeug` do wersji `>=3.0.3` (razem z Flaskiem do wersji ≥3.x), usunięcie `debug=True` z kodu i włączanie trybu debug wyłącznie flagą w środowisku deweloperskim.
 
-**Uwaga do pozostałych podatności o potencjalnie wysokim skutku:**
-- *Jinja2 – ucieczka z sandboxa (76378, 75976, 74735):* wymaga renderowania szablonów kontrolowanych przez atakującego w `SandboxedEnvironment`. Aplikacja używa wyłącznie własnych, statycznych szablonów z katalogu `templates` przez `render_template` i nie korzysta z sandboxa, więc ryzyko jest minimalne.
-- *Jinja2 – XSS przez `xmlattr` (64227, 71591):* aplikacja nie używa filtra `xmlattr`.
-- *Mako (98067, 93670):* Mako jest jedynie zależnością Alembic (migracje) – aplikacja nie przekazuje danych użytkownika do `TemplateLookup.get_template()`.
-- *Werkzeug – DoS przy multipart (62019, 71595, 73889):* **realnie wykorzystywalne**, bo każdy formularz Flaska parsowany jest przez `MultiPartParser`. Skutkiem jest jednak tylko niedostępność usługi, a nie przejęcie systemu.
-- *Werkzeug `safe_join` (73969, 82196, 84324, 86908):* dotyczą tylko Windows, a kontener działa na Linuksie.
-- *healpy (61774):* biblioteka nie jest importowana w kodzie aplikacji.
-
-Ogólna rekomendacja: zaktualizować zależności do wersji bez znanych podatności (`Flask>=3.1.3`, `Werkzeug>=3.1.6`, `Jinja2>=3.1.6`, `Mako>=1.3.12`) i usunąć nieużywany pakiet `healpy`.
